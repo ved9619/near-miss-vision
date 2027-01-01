@@ -16,13 +16,28 @@ MINT, GOLD, RED = (170,222,60), (60,188,252), (85,85,255)
 
 
 def decode(boxes, classes, scores, height, width, threshold):
-    for (top, left, bottom, right), cls, score in zip(boxes, classes, scores):
+    # SSD can return the same vehicle under multiple COCO labels.
+    vehicles = []
+    for index in np.argsort(-np.asarray(scores), kind='stable'):
+        (top, left, bottom, right), cls, score = boxes[index], classes[index], scores[index]
         if cls in LABELS and score >= threshold:
             box = np.clip([left, top, right, bottom], 0, 1)
             pixels = (box * [width, height, width, height]).astype(int)
             pixels = np.minimum(pixels, [width-1, height-1]*2)
             if pixels[0] < pixels[2] and pixels[1] < pixels[3]:
+                if cls in (3, 6, 8):
+                    if any(overlap(pixels, prior) >= .8 for prior in vehicles):
+                        continue
+                    vehicles.append(pixels)
                 yield LABELS[cls], pixels
+
+
+def overlap(a, b):
+    """Intersection over union for two positive-area xyxy boxes."""
+    size = np.maximum(0, np.minimum(a[2:], b[2:]) - np.maximum(a[:2], b[:2]))
+    intersection = np.prod(size)
+    union = np.prod(a[2:] - a[:2]) + np.prod(b[2:] - b[:2]) - intersection
+    return intersection / union
 
 
 def detector(threshold=.45):
@@ -157,7 +172,7 @@ def analyze(frames, fps, detect, out, horizon, gap, demo, external=None):
                 if event is None or t-event['end_s'] > .5:
                     event = dict(start_s=t,end_s=t,first=f'{a.label} {i}',
                                  second=f'{b.label} {j}',initial_lead_s=seconds,
-                                 min_predicted_gap_px=distance,priority=-1)
+                                 min_predicted_gap_px=distance,priority=-1, hit_frames=0)
                     recent[i,j] = event
                     events.append(event)
                 priority = round(100*(1 - .6*distance/gap - .4*seconds/horizon))
@@ -165,6 +180,7 @@ def analyze(frames, fps, detect, out, horizon, gap, demo, external=None):
                     x, y = point((a.p+b.p+seconds*(a.v+b.v))/2)
                     event.update(priority=priority, peak_frame=n, peak_s=t,
                                  x_px=int(x), y_px=int(y))
+                event['hit_frames'] += 1
                 event['end_s'] = t
                 event['min_predicted_gap_px'] = min(event['min_predicted_gap_px'],distance)
             for i,a in tracks.items():
@@ -185,7 +201,7 @@ def analyze(frames, fps, detect, out, horizon, gap, demo, external=None):
         if writer is not None:
             writer.release()
     with (out/'events.csv').open('w',newline='') as f:
-        rows = csv.DictWriter(f, 'start_s end_s first second initial_lead_s min_predicted_gap_px priority peak_frame peak_s x_px y_px'.split())
+        rows = csv.DictWriter(f, 'start_s end_s first second initial_lead_s min_predicted_gap_px priority peak_frame peak_s x_px y_px hit_frames'.split())
         rows.writeheader()
         for event in events:
             rows.writerow({k:round(v,3) if not isinstance(v,str) else v for k,v in event.items()})

@@ -41,3 +41,20 @@ class TensorFlowOutputTests(unittest.TestCase):
     def test_empty_box(self):
         from vision import decode
         self.assertEqual(list(decode([[0, 0, 0, 1]], [3], [.9], 100, 200, .45)), [])
+
+    def test_vehicle_duplicate_keeps_highest_confidence(self):
+        from vision import decode
+        boxes = [[.1, .1, .5, .5], [.11, .11, .49, .49]]
+        hits = list(decode(boxes, [3, 8], [.6, .85], 100, 100, .45))
+        self.assertEqual([label for label, _ in hits], ['truck'])
+
+    def test_adjacent_vehicles_survive(self):
+        from vision import decode
+        boxes = [[.1, .1, .5, .5], [.1, .45, .5, .8]]
+        hits = list(decode(boxes, [3, 3], [.8, .7], 100, 100, .45))
+        self.assertEqual(len(hits), 2)
+
+    def test_person_and_bicycle_are_independent(self):
+        from vision import decode
+        hits = list(decode([[0, 0, 1, 1]]*2, [1, 2], [.8, .7], 100, 100, .45))
+        self.assertEqual([label for label, _ in hits], ['person', 'bicycle'])

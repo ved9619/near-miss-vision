@@ -31,6 +31,7 @@ def report(out, events, background, duration, source):
     try:
         for rank, e in enumerate(ordered, 1):
             start = max(0, round((e['start_s']-1)*fps))
+            e['clip_peak_s'] = (e['peak_frame'] - start) / fps
             stop = min(round(duration*fps), round((e['end_s']+1)*fps)+1)
             e['clip'] = f"event-{rank:03d}.mp4"
             cap.set(cv.CAP_PROP_POS_FRAMES, start)
@@ -69,18 +70,41 @@ button{text-align:left;width:100%;margin:6px 0}button[aria-pressed=true]{border-
 b{color:#ffb37d;float:right}main{display:grid;grid-template-columns:2.4fr 1fr;gap:24px;margin:26px 0}
 img{width:100%;border-radius:12px}p{color:#abbecb;line-height:1.6}aside{max-height:65vh;overflow:auto}
 @media(max-width:760px){main{grid-template-columns:1fr}}
+video{border-radius:12px;background:#101b23;aspect-ratio:16/9;object-fit:contain}
+section{min-width:0}summary{cursor:pointer;padding:14px 0}
+.tools{margin:14px 0;justify-content:flex-start;gap:8px;font-size:14px}
+.tools button{width:auto;margin:0;color:#72dfc1}
+#metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#metrics div{background:#13212d;border-radius:10px;padding:12px;font-size:13px;color:#b6c6d4}
+strong,button span{display:block;margin-top:7px}strong{color:white;font-size:clamp(16px,2vw,24px)}
+button span{font-size:14px;color:#b6c6d4}aside button:first-child{margin-top:0}
+input{accent-color:#72dfc1}label{cursor:pointer}
+@media(max-width:520px){.tools>*{padding:8px}#metrics div{padding:8px}strong{font-size:14px}}
 </style>
-<header><small>NEAR-MISS VISION &nbsp; / &nbsp; SOURCE</small><a id="csv" href="events.csv" download="events.csv">Export CSV ↓</a></header>
-<h1>Interaction review</h1><nav><span id="stats"></span><select aria-label="Sort events" id="sort"><option>Highest priority</option><option>Earliest first</option></select></nav>
-<main><section><img id="shot" alt="Selected interaction"><video id="player" hidden controls playsinline preload="none" width="100%"></video><p id="detail"></p><a id="clip" hidden download>Download event clip ↓</a><p role="status" id="notice"></p></section><aside id="list"></aside></main>
+<header><small>NEAR-MISS VISION &nbsp; / &nbsp; SOURCE</small><a id="csv" href="events.csv" download="events.csv">Export all CSV ↓</a></header>
+<h1>Interaction review</h1>
+<nav><span id="stats"></span><label><input id="repeat" type="checkbox"> Hide single-frame flags</label>
+<select aria-label="Sort events" id="sort"><option>Highest priority</option><option>Earliest first</option></select></nav>
+<main><section>
+<div id="viewer" hidden>
+<video id="player" controls playsinline preload="metadata" width="100%"></video>
+<nav class="tools">
+<button id="peak">Jump to peak</button>
+<select id="speed" aria-label="Playback speed"><option value="1">1× speed</option><option value="0.5">0.5× speed</option><option value="0.25">0.25× speed</option></select>
+<a id="clip" download>Download clip ↓</a>
+</nav>
+<div id="metrics"></div>
+<p role="status" id="notice"></p></div>
+<p id="empty" hidden></p>
+</section><aside aria-label="Candidates" id="list"></aside></main>
 <details><summary>PLAY FULL RECORDING</summary>
 <video controls playsinline preload="none" width="100%" src="review.mp4"></video></details>
-<br><small>PREDICTED CLOSEST APPROACH</small><p>Brighter areas show more projected encounters. Each event contributes once.</p>
+<br><small>PREDICTED CLOSEST APPROACH · ALL EVENTS</small><p>Brighter areas show more projected encounters. Each event contributes once.</p>
 <img alt="Relative encounter density" src="data:image/jpeg;base64,MAP">
 <p>Priority ranks candidates by urgency and projected separation. It is not a collision probability. Verify each interaction in <a href="review.mp4">review.mp4</a></p>
 <script>
 const events=DATA, el=id=>document.getElementById(id);
-el('stats').textContent=events.length+' candidates  ·  DURATION s recorded';
+
 function blobUrl(encoded,type){
  const bytes=Uint8Array.from(atob(encoded),char=>char.charCodeAt(0));
  return URL.createObjectURL(new Blob([bytes],{type}));
@@ -109,29 +133,83 @@ if(location.protocol==='file:'){
   document.body.append(script);
  };
 }
+const player=el('player');
+let selected, clipUrl, pending;
+async function loadClip(e){
+ // A basic HTTP server may omit byte ranges. A local Blob remains seekable.
+ if(pending)pending.abort();
+ if(clipUrl)URL.revokeObjectURL(clipUrl);
+ player.removeAttribute('src');
+ player.load();
+ el('peak').disabled=true;
+ player.onloadedmetadata=()=>{el('peak').disabled=false;};
+ if(location.protocol==='file:'){
+  player.src=e.clip;
+  return;
+ }
+ pending=new AbortController();
+ const signal=pending.signal;
+ try{
+  const response=await fetch(e.clip,{signal});
+  if(!response.ok)throw Error();
+  const media=await response.blob();
+  if(signal.aborted)return;
+  clipUrl=URL.createObjectURL(media);
+  player.src=clipUrl;
+ }catch(error){
+  if(!signal.aborted)el('notice').textContent='Clip unavailable. Check the report folder.';
+ }
+}
+el('speed').onchange=()=>{
+ player.defaultPlaybackRate=player.playbackRate=Number(el('speed').value);
+};
+el('peak').onclick=()=>{
+ player.pause();
+ player.currentTime=selected.clip_peak_s;
+};
 function render(){
+ const rows=events.filter(e=>!el('repeat').checked || e.hit_frames>1);
+ rows.sort((a,b)=>el('sort').selectedIndex?a.start_s-b.start_s:b.priority-a.priority);
+ el('stats').textContent=rows.length+' of '+events.length+' shown  ·  DURATION s recorded';
  el('list').replaceChildren();
- events.sort((a,b)=>el('sort').selectedIndex?a.start_s-b.start_s:b.priority-a.priority);
- for(const e of events){
+ el('viewer').hidden=!rows.length;
+ el('empty').hidden=!!rows.length;
+ if(!rows.length){
+  player.pause();
+  el('empty').textContent=events.length?'All flags lasted one frame. Clear the filter to see them.':'No pairs met the configured thresholds.';
+  return;
+ }
+ for(const e of rows){
   const btn=document.createElement('button');
-  btn.innerHTML='<b>'+e.priority+'/100</b>'+e.first+' × '+e.second+'<br>'+e.start_s.toFixed(2)+' – '+e.end_s.toFixed(2)+' s';
+  const score=document.createElement('b');
+  score.textContent=e.priority+'/100';
+  const time=document.createElement('span');
+  time.textContent=e.start_s.toFixed(2)+' s  ·  '+e.hit_frames+(e.hit_frames===1?' frame':' frames');
+  btn.append(score,e.first+' × '+e.second,time);
   btn.onclick=()=>{
    for(const item of el('list').children)item.setAttribute('aria-pressed',item===btn);
-   el('player').src=e.clip;
-   el('player').hidden=false;
-   el('clip').hidden=false;
+   selected=e;
+   player.pause();
+   player.poster='data:image/jpeg;base64,'+e.image;
+   loadClip(e);
    el('notice').textContent='';
    el('clip').download=e.clip;
    el('clip').href=e.clip;
-   el('shot').src='data:image/jpeg;base64,'+e.image;
-   el('detail').textContent='Peak at '+e.peak_s.toFixed(2)+' s   ·   Initial lead '+e.initial_lead_s.toFixed(2)+' s   ·   Minimum projected gap '+e.min_predicted_gap_px.toFixed(1)+' px';
+   el('metrics').replaceChildren();
+   for(const [label,value] of [['Peak time',e.peak_s.toFixed(2)+' s'],['Initial lead',e.initial_lead_s.toFixed(2)+' s'],['Min. projected gap',e.min_predicted_gap_px.toFixed(1)+' px']]){
+    const cell=document.createElement('div'),number=document.createElement('strong');
+    number.textContent=value;
+    cell.append(label,number);
+    el('metrics').append(cell);
+   }
   };
   el('list').append(btn);
  }
- if(events.length)el('list').firstChild.click();
- else {el('shot').hidden=true;el('detail').textContent='No pairs met the configured thresholds.'}
+ el('list').firstChild.click();
 }
-el('sort').onchange=render;render();
+el('repeat').onchange=render;
+el('sort').onchange=render;
+render();
 </script></html>"""
     (out/'index.html').write_text(page.replace('SOURCE',source).replace('DURATION',f'{duration:.1f}')
                                 .replace('CSV_PAYLOAD',base64.b64encode((out/'events.csv').read_bytes()).decode())

@@ -38,7 +38,9 @@ python -m unittest -v
 
 ### Preview the footage and download clips
 
-Open `results/a40/index.html` directly in Chrome. Select a pair and press play below the still frame to watch the encounter, or expand **Play full recording** to watch the entire annotated video. The report uses H.264 MP4 for browser playback. Click **Download event clip** to save its MP4. **Export CSV** saves all events, regardless of the selected pair or sort order.
+Open `results/a40/index.html` directly in Chrome. Select a pair and press play to watch the encounter, or expand **Play full recording** to watch the entire annotated video. The report uses H.264 MP4 for browser playback. Click **Download clip** to save its MP4. **Export all CSV** saves all events, regardless of the selected pair or sort order.
+
+Use **Jump to peak** to pause at the highest-scoring frame. Switch to 0.5× or 0.25× speed to inspect movement. **Hide single-frame flags** leaves two of the three A40 candidates visible. The CSV column `hit_frames` counts frames that met the thresholds, including nonconsecutive frames grouped into the same event. The heatmap and CSV always include all events.
 
 Keep the entire output folder together. Each `event-*.mp4.js` file contains an encoded copy of one clip for offline downloads. Opening the report from disk loads that copy only when you request the clip. The CSV is embedded in the HTML. Regenerate older reports with the command above to enable this behavior.
 
@@ -49,6 +51,15 @@ python -m http.server 8000 --bind 127.0.0.1 --directory results/a40
 ```
 
 Running `python vision.py` without a video still runs the separate synthetic smoke test.
+
+### Test the dashboard
+
+With Google Chrome installed, run these optional checks after generating the report. The script opens the report from disk and through a temporary loopback server. It verifies playback, peak seeking, filtering, ordering, narrow-screen layout and byte-for-byte downloads.
+
+```sh
+python -m pip install playwright
+python check_dashboard.py results/a40
+```
 
 ## Analyse your own footage
 
@@ -96,6 +107,6 @@ Use single-source, zero-based `00_000_000000.txt` files with one file per decode
 
 ## Method and limits
 
-The model detects people, bicycles, motorcycles, cars, trucks and buses. Raise `--confidence` to suppress weaker detections or lower it to retain more candidates. Riders and bicycles may appear separately. The tracker matches nearby same-class detections to predicted positions. It fits velocity to the last 0.6 seconds of bounding-box bottom centers. For relative position r and velocity v, closest approach occurs at −(r · v)/(v · v) under constant velocity. A warning requires relative speed of at least 5 px/s, positive time within the horizon and projected separation within the gap threshold.
+The model detects people, bicycles, motorcycles, cars, trucks and buses. Raise `--confidence` to suppress weaker detections or lower it to retain more candidates. Riders and bicycles may appear separately. Before tracking, the TensorFlow path keeps the highest-confidence car, bus or truck detection when boxes overlap by at least 80% intersection over union. This can suppress distinct vehicles when one obscures another. The tracker matches nearby same-class detections to predicted positions. It fits velocity to the last 0.6 seconds of bounding-box bottom centers. For relative position r and velocity v, closest approach occurs at −(r · v)/(v · v) under constant velocity. A warning requires relative speed of at least 5 px/s, positive time within the horizon and projected separation within the gap threshold.
 
 Use constant-frame-rate footage above 5 fps. Tune the pixel threshold for the camera and resolution. Perspective, occlusion, tracking errors and turns can cause missed or false alerts. These point distances do not account for object size or measure physical clearance. Review flagged clips manually. Real-world accuracy has yet to be measured.
