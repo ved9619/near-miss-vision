@@ -72,4 +72,4 @@ export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
 docker compose up --build
 ```
 
-Keep the password for the existing database volume on subsequent starts. Only the studio port is bound to loopback. PostgreSQL stores run records and event metadata. A separate volume holds videos and reports. The container build downloads both models. Use `docker compose down` to stop the stack and preserve volumes. The workflow includes a Compose smoke test. This setup awaits verification on a Docker host.
+Keep the password for the existing database volume on subsequent starts. Only the studio port is bound to loopback. PostgreSQL stores run records and event metadata. A separate volume holds videos and reports. The container build downloads both models. Use `docker compose down` to stop the stack and preserve volumes. The [Linux Compose test](https://github.com/ved9619/near-miss-vision/actions/runs/53176135428) verified PostgreSQL event counts, history persistence after the studio restarted and playback of all 150 output frames.

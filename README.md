@@ -14,6 +14,21 @@ The first 10 seconds show the annotated recording. At 0:10 the video switches to
 
 > **Footage credit** — [Motorway A40 – on bridge above the traffic](https://commons.wikimedia.org/wiki/File:Motorway_A40_-_on_bridge_above_the_traffic.webm) by Kathinka Engels / Sounds of Changes, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The first 10 seconds were cropped to 960 × 540, muted and encoded at 15 fps. The walkthrough, GIF and screenshots add tracking overlays and report views.
 
+## NVIDIA Tesla T4 benchmark
+
+On Google Colab, TensorRT reduced median detection and tracking time from **79.16 ms to 18.86 ms** per frame, a **4.20× speedup**. Both pipelines processed all 150 frames of the same A40 recording and returned the same five review pairs, peak frames and priorities.
+
+| YOLOX Nano + ByteTrack | Median per frame | 95th percentile | Full pipeline |
+| --- | ---: | ---: | ---: |
+| ONNX Runtime CPU | 79.16 ms | 120.39 ms | 6.59 fps |
+| TensorRT FP32 on Tesla T4 | 18.86 ms | 42.69 ms | 13.26 fps |
+
+The full pipeline includes video decoding, overlays, encoding and report generation. It excludes setup and engine compilation. At 13.26 fps, the GPU run still processed the 15 fps source slower than playback. This is one short benchmark. Agreement between engines does not establish near-miss accuracy.
+
+[Recorded measurements and event IDs](docs/colab-t4.json) · [Run the benchmark](https://colab.research.google.com/github/ved9619/near-miss-vision/blob/main/notebooks/NVIDIA.ipynb)
+
+We used TensorRT 10.16.1.11 and PyTorch 2.14.1 with CUDA 13.0. After five warm-ups per engine, the notebook checked 150 decoded frames per export, 155 total TensorRT calls, both reports in the ZIP archive and all 25 Python tests. DeepStream and NvDCF were skipped because the Colab runtime lacked the SDK.
+
 ## Traffic studio
 
 [Install and run the studio](STUDIO.md) to upload an MP4, compare TensorFlow with YOLOX and ByteTrack, and reopen earlier analyses. The React and TypeScript interface connects to FastAPI. SQLite keeps local history, with an optional PostgreSQL deployment. On macOS, try the Core ML execution provider.
@@ -121,7 +136,7 @@ To replay existing [DeepStream tracker exports](https://github.com/NVIDIA/DeepSt
 python3 vision.py traffic.mp4 --tracks tracks --out results/replay
 ```
 
-Use single-source, zero-based `00_000_000000.txt` files with one file per decoded frame, original video dimensions, no padding and no projected metadata. This path preserves tracker IDs and bypasses local detection. The importer is tested with simulated KITTI rows. The GPU runner still needs hardware validation. No throughput or accuracy comparison has been made.
+Use single-source, zero-based `00_000_000000.txt` files with one file per decoded frame, original video dimensions, no padding and no projected metadata. This path preserves tracker IDs and bypasses local detection. The importer is tested with simulated KITTI rows. The DeepStream runner still needs separate hardware validation. The Colab measurements above use TensorRT with ByteTrack.
 
 ## Method and limits
 

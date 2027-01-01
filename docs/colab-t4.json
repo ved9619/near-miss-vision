@@ -1,0 +1,79 @@
+{
+  "analysis_commit": "95a5ddf59eeeac2824123fb01974ec760fbaa38f",
+  "platform": "Google Colab",
+  "device": "Tesla T4",
+  "torch": "2.14.1+cu130",
+  "torch_cuda": "13.0",
+  "tensorrt": "10.16.1.11",
+  "video": "docs/a40-input.mp4",
+  "frames_per_run": 150,
+  "warmup_per_run": 5,
+  "gpu_calls_including_warmup": 155,
+  "confidence": 0.3,
+  "horizon_s": 0.8,
+  "gap_px": 18,
+  "tracking": "ByteTrack",
+  "cpu": {
+    "median_tracking_ms": 79.1573870000093,
+    "p95_tracking_ms": 120.39353045000203,
+    "fps_total": 6.585466893995228,
+    "track_ids": 33,
+    "candidates": 5
+  },
+  "gpu": {
+    "median_tracking_ms": 18.860482499974296,
+    "p95_tracking_ms": 42.68846960001723,
+    "fps_total": 13.257302478539287,
+    "track_ids": 33,
+    "candidates": 5
+  },
+  "matching_events": [
+    {
+      "car_ids": [
+        32,
+        56
+      ],
+      "peak_frame": 17,
+      "priority": 34
+    },
+    {
+      "car_ids": [
+        212,
+        224
+      ],
+      "peak_frame": 120,
+      "priority": 55
+    },
+    {
+      "car_ids": [
+        224,
+        254
+      ],
+      "peak_frame": 135,
+      "priority": 38
+    },
+    {
+      "car_ids": [
+        254,
+        266
+      ],
+      "peak_frame": 134,
+      "priority": 45
+    },
+    {
+      "car_ids": [
+        248,
+        272
+      ],
+      "peak_frame": 148,
+      "priority": 54
+    }
+  ],
+  "checks": {
+    "unit_tests_passed": 20,
+    "integration_tests_passed": 5,
+    "archive_crc": "passed",
+    "deepstream": "skipped - SDK unavailable"
+  },
+  "median_speedup": 4.196996922009666
+}
