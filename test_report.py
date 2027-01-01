@@ -32,6 +32,8 @@ class ReviewTests(unittest.TestCase):
         self.assertTrue(0 < int(event['priority']) <= 100)
         clip = cv.VideoCapture(str(self.root/'event-001.mp4'))
         self.assertTrue(clip.read()[0])
+        codec = int(clip.get(cv.CAP_PROP_FOURCC)).to_bytes(4, 'little').lower()
+        self.assertIn(codec, (b'avc1', b'h264'))
         clip.release()
         html = (self.root/'index.html').read_text()
         self.assertIn('DEEPSTREAM', html)

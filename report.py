@@ -1,6 +1,7 @@
 """Offline report with embedded frames. No web server or remote resources."""
 import base64
 import json
+from video import VideoWriter
 import cv2 as cv
 import numpy as np
 
@@ -33,10 +34,8 @@ def report(out, events, background, duration, source):
             stop = min(round(duration*fps), round((e['end_s']+1)*fps)+1)
             e['clip'] = f"event-{rank:03d}.mp4"
             cap.set(cv.CAP_PROP_POS_FRAMES, start)
-            clip = cv.VideoWriter(str(out/e['clip']), cv.VideoWriter_fourcc(*'mp4v'), fps, (w,h))
+            clip = VideoWriter(out/e['clip'], fps, (w,h))
             try:
-                if not clip.isOpened():
-                    raise RuntimeError('Cannot encode event clip')
                 for _ in range(start, stop):
                     ok, frame = cap.read()
                     if not ok:
@@ -73,8 +72,10 @@ img{width:100%;border-radius:12px}p{color:#abbecb;line-height:1.6}aside{max-heig
 </style>
 <header><small>NEAR-MISS VISION &nbsp; / &nbsp; SOURCE</small><a id="csv" href="events.csv" download="events.csv">Export CSV ↓</a></header>
 <h1>Interaction review</h1><nav><span id="stats"></span><select aria-label="Sort events" id="sort"><option>Highest priority</option><option>Earliest first</option></select></nav>
-<main><section><img id="shot" alt="Selected interaction"><p id="detail"></p><a id="clip" hidden download>Download event clip ↓</a><p role="status" id="notice"></p></section><aside id="list"></aside></main>
-<small>PREDICTED CLOSEST APPROACH</small><p>Brighter areas show more projected encounters. Each event contributes once.</p>
+<main><section><img id="shot" alt="Selected interaction"><video id="player" hidden controls playsinline preload="none" width="100%"></video><p id="detail"></p><a id="clip" hidden download>Download event clip ↓</a><p role="status" id="notice"></p></section><aside id="list"></aside></main>
+<details><summary>PLAY FULL RECORDING</summary>
+<video controls playsinline preload="none" width="100%" src="review.mp4"></video></details>
+<br><small>PREDICTED CLOSEST APPROACH</small><p>Brighter areas show more projected encounters. Each event contributes once.</p>
 <img alt="Relative encounter density" src="data:image/jpeg;base64,MAP">
 <p>Priority ranks candidates by urgency and projected separation. It is not a collision probability. Verify each interaction in <a href="review.mp4">review.mp4</a></p>
 <script>
@@ -116,6 +117,8 @@ function render(){
   btn.innerHTML='<b>'+e.priority+'/100</b>'+e.first+' × '+e.second+'<br>'+e.start_s.toFixed(2)+' – '+e.end_s.toFixed(2)+' s';
   btn.onclick=()=>{
    for(const item of el('list').children)item.setAttribute('aria-pressed',item===btn);
+   el('player').src=e.clip;
+   el('player').hidden=false;
    el('clip').hidden=false;
    el('notice').textContent='';
    el('clip').download=e.clip;

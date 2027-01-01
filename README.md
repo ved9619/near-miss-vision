@@ -2,7 +2,7 @@
 
 **Review traffic encounters from a fixed camera.** TensorFlow detects road users, a tracker estimates their motion, and the offline dashboard ranks short clips for closer inspection.
 
-[**Watch the 18-second A40 walkthrough ↗**](https://raw.githubusercontent.com/ved9619/near-miss-vision/main/docs/demo.mp4) · [Source clip](docs/a40-input.mp4) · [Reproduce the demo](#reproduce-the-demo) · [NVIDIA setup](#optional-nvidia-workflow)
+[**Download the 18-second A40 walkthrough ↗**](https://raw.githubusercontent.com/ved9619/near-miss-vision/main/docs/demo.mp4) · [Source clip](docs/a40-input.mp4) · [Reproduce the demo](#reproduce-the-demo) · [NVIDIA setup](#optional-nvidia-workflow)
 
 [![Vehicles on Germany’s A40 motorway with tracking boxes and velocity arrows](docs/motorway.gif)](https://raw.githubusercontent.com/ved9619/near-miss-vision/main/docs/demo.mp4)
 
@@ -36,13 +36,13 @@ python vision.py docs/a40-input.mp4 --confidence 0.66 --gap 18 --horizon 0.8 --o
 python -m unittest -v
 ```
 
-### Download clips and CSVs
+### Preview the footage and download clips
 
-Open `results/a40/index.html` directly in Chrome. Select a pair and click **Download event clip** to save its MP4. **Export CSV** saves all events, regardless of the selected pair or sort order.
+Open `results/a40/index.html` directly in Chrome. Select a pair and press play below the still frame to watch the encounter, or expand **Play full recording** to watch the entire annotated video. The report uses H.264 MP4 for browser playback. Click **Download event clip** to save its MP4. **Export CSV** saves all events, regardless of the selected pair or sort order.
 
 Keep the entire output folder together. Each `event-*.mp4.js` file contains an encoded copy of one clip for offline downloads. Opening the report from disk loads that copy only when you request the clip. The CSV is embedded in the HTML. Regenerate older reports with the command above to enable this behavior.
 
-If you prefer localhost, run the following command from the repository root and open [the dashboard](http://127.0.0.1:8000/). In this mode the browser downloads the original MP4 and CSV files directly. Press Ctrl+C to stop the server.
+If you prefer localhost, run the following command from the repository root and open [the dashboard](http://127.0.0.1:8000/). In this mode the browser downloads the original MP4 and CSV files directly. Keep the terminal running while using the localhost link. Press Ctrl+C to stop the server.
 
 ```sh
 python -m http.server 8000 --bind 127.0.0.1 --directory results/a40
@@ -78,7 +78,7 @@ python vision.py traffic.mp4 --confidence 0.45 --gap 45 --horizon 2 --out result
 
 ## Optional NVIDIA workflow
 
-The experimental Linux runner targets DeepStream 7.1 with the SDK sample configs, models and a compatible NVIDIA GPU. Install NumPy and OpenCV in the active Python environment. Run from the repository root with a fresh output directory and an unrotated constant-frame-rate video.
+The experimental Linux runner targets DeepStream 7.1 with the SDK sample configs, models and a compatible NVIDIA GPU. Install NumPy, OpenCV and imageio-ffmpeg in the active Python environment. Run from the repository root with a fresh output directory and an unrotated constant-frame-rate video.
 
 ```sh
 sh deepstream.sh traffic.mp4 results/gpu-run

@@ -6,6 +6,7 @@ from pathlib import Path
 from report import report
 from nvidia import NvidiaTracks
 
+from video import VideoWriter
 import cv2 as cv
 import numpy as np
 
@@ -137,10 +138,7 @@ def analyze(frames, fps, detect, out, horizon, gap, demo, external=None):
         for n,im in enumerate(frames):
             if writer is None:
                 background = im.copy()
-                writer = cv.VideoWriter(str(out/'review.mp4'),cv.VideoWriter_fourcc(*'mp4v'),
-                                        fps, im.shape[1::-1])
-                if not writer.isOpened():
-                    raise RuntimeError('Cannot encode MP4')
+                writer = VideoWriter(out/'review.mp4', fps, im.shape[1::-1])
             t = n/fps
             tracks = external.step(t,n,Track) if external else tracker.step(t,detect(im))
             alerts = set()
