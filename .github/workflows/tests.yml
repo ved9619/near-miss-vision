@@ -24,9 +24,14 @@ jobs:
       - name: Build and test studio with PostgreSQL
         run: |
           export POSTGRES_PASSWORD=$(openssl rand -hex 24)
-          trap 'docker compose logs --tail 40 studio; docker compose down' EXIT
-          docker compose up --build -d
-          curl --retry 20 --retry-connrefused --retry-delay 3 -fsS http://127.0.0.1:8010/api/runs
+          cleanup() {
+            docker compose exec -T studio sh -c 'tail -n 20 results/studio/*/analysis.log' || true
+            docker compose logs --tail 35 studio
+            docker compose down
+          }
+          trap cleanup EXIT
+          docker compose up --build --wait --wait-timeout 120
+          curl --retry 20 --retry-all-errors --retry-delay 3 -fsS http://127.0.0.1:8010/api/runs
           curl -fsS -X POST -F engine=yolo http://127.0.0.1:8010/api/runs
           for attempt in {1..90}; do
             status=$(curl -fsS http://127.0.0.1:8010/api/runs | jq -r '.runs[0].status')
@@ -41,6 +46,7 @@ jobs:
           id=$(docker compose exec -T db psql -U vision -d vision -Atc "SELECT id FROM runs WHERE status='ready' AND metrics->>'frames'='150' AND json_array_length(events)>0 AND json_array_length(events)=(metrics->>'candidates')::int")
           test -n "$id"
           docker compose restart studio
+          docker compose up --wait --wait-timeout 90 --no-build
           curl --retry 12 --retry-all-errors --retry-delay 2 -fsS http://127.0.0.1:8010/api/runs | jq -e --arg id "$id" '.runs[0].id == $id and .runs[0].status == "ready"'
           curl -fsS "http://127.0.0.1:8010/reports/$id/index.html" | grep 'Interaction review' >/dev/null
           curl -fsS "http://127.0.0.1:8010/reports/$id/review.mp4" -o /tmp/review.mp4

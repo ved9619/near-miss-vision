@@ -18,6 +18,12 @@ The first 10 seconds show the annotated recording. At 0:10 the video switches to
 
 The [measurement guide](STUDIO.md#road-geometry-and-motion) covers optical flow, candidate lane markings, calibrated speed, time to contact and post-encroachment time. The A40 sample has no surveyed calibration or ground-truth encounter labels.
 
+## Validation on labelled traffic
+
+We tested three tracking pipelines on 100 held-out frames of KITTI sequence 0006. YOLOX with Core ML and ByteTrack matched 182 of 349 eligible car boxes. Its estimated speed differed from the label-derived reference by 8.6 km/h on average across 80 matched observations. These measurements apply to this camera and sample only.
+
+[Compare precision, recall, speed error and calibration methods](VALIDATION.md). The data has no near-miss labels, so the encounter flags still need human review.
+
 ## Review an encounter
 
 The demo run flagged **three vehicle pairs in 10 seconds**. The highest-ranked pair, cars 39 and 41, first triggered at **7.67 s** and peaked at **8.00 s** with a review priority of **73/100**.
