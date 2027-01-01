@@ -1,6 +1,6 @@
 # Near-Miss Vision
 
-**Review traffic encounters from a fixed camera.** TensorFlow detects road users, a tracker estimates their motion, and the offline dashboard ranks short clips for closer inspection.
+**Review traffic encounters from a fixed camera.** TensorFlow or YOLOX detects road users, a tracker estimates their motion, and the offline dashboard ranks short clips for closer inspection.
 
 [**Download the 18-second A40 walkthrough ↗**](https://raw.githubusercontent.com/ved9619/near-miss-vision/main/docs/demo.mp4) · [Source clip](docs/a40-input.mp4) · [Reproduce the demo](#reproduce-the-demo) · [NVIDIA setup](#optional-nvidia-workflow)
 
@@ -9,6 +9,14 @@
 The first 10 seconds show the annotated recording. At 0:10 the video switches to the event dashboard, then at 0:15 to the heatmap.
 
 > **Footage credit** — [Motorway A40 – on bridge above the traffic](https://commons.wikimedia.org/wiki/File:Motorway_A40_-_on_bridge_above_the_traffic.webm) by Kathinka Engels / Sounds of Changes, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The first 10 seconds were cropped to 960 × 540, muted and encoded at 15 fps. The walkthrough, GIF and screenshots add tracking overlays and report views.
+
+## Traffic studio
+
+[Install and run the studio](STUDIO.md) to upload an MP4, compare TensorFlow with YOLOX and ByteTrack, and reopen earlier analyses. The React and TypeScript interface connects to FastAPI. SQLite keeps local history, with an optional PostgreSQL deployment. On macOS, try the Core ML execution provider.
+
+![Local traffic studio showing the Core ML run of the credited A40 recording](docs/studio.png)
+
+The [measurement guide](STUDIO.md#road-geometry-and-motion) covers optical flow, candidate lane markings, calibrated speed, time to contact and post-encroachment time. The A40 sample has no surveyed calibration or ground-truth encounter labels.
 
 ## Review an encounter
 

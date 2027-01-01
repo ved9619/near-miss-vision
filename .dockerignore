@@ -1,0 +1,11 @@
+*
+!*.py
+!*.txt
+!download*.sh
+!docs/
+docs/*
+!docs/a40-input.mp4
+!web/
+!web/**
+web/node_modules
+web/dist

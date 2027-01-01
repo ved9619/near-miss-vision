@@ -13,3 +13,36 @@ jobs:
       - run: python -m pip install numpy==2.2.6 opencv-python-headless==4.12.0.88 imageio-ffmpeg==0.6.0
       - run: python -m unittest -v
       - run: sh -n deepstream.sh
+      - run: sh -n download-yolo.sh
+      - run: python -m pip uninstall -y opencv-python-headless && python -m pip install -r extras.txt opencv-python==4.12.0.88
+      - run: python -m unittest discover -s integration
+  studio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test studio with PostgreSQL
+        run: |
+          export POSTGRES_PASSWORD=$(openssl rand -hex 24)
+          trap 'docker compose logs --tail 40 studio; docker compose down' EXIT
+          docker compose up --build -d
+          curl --retry 20 --retry-connrefused --retry-delay 3 -fsS http://127.0.0.1:8010/api/runs
+          curl -fsS -X POST -F engine=yolo http://127.0.0.1:8010/api/runs
+          for attempt in {1..90}; do
+            status=$(curl -fsS http://127.0.0.1:8010/api/runs | jq -r '.runs[0].status')
+            case "$status" in
+              ready) break ;;
+              failed) exit 1 ;;
+            esac
+            sleep 3
+          done
+          test "$status" = ready
+          docker compose exec -T db psql -U vision -d vision -c "SELECT status, metrics->>'frames' AS frames, json_array_length(events) AS candidates FROM runs"
+          id=$(docker compose exec -T db psql -U vision -d vision -Atc "SELECT id FROM runs WHERE status='ready' AND metrics->>'frames'='150' AND json_array_length(events)>0 AND json_array_length(events)=(metrics->>'candidates')::int")
+          test -n "$id"
+          docker compose restart studio
+          curl --retry 12 --retry-all-errors --retry-delay 2 -fsS http://127.0.0.1:8010/api/runs | jq -e --arg id "$id" '.runs[0].id == $id and .runs[0].status == "ready"'
+          curl -fsS "http://127.0.0.1:8010/reports/$id/index.html" | grep 'Interaction review' >/dev/null
+          curl -fsS "http://127.0.0.1:8010/reports/$id/review.mp4" -o /tmp/review.mp4
+          docker compose exec -T studio python -c "import cv2; v=cv2.VideoCapture('results/studio/$id/review.mp4'); assert sum(1 for _ in iter(lambda:v.read()[0],False)) == 150"
+          test -s /tmp/review.mp4
