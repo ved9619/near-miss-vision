@@ -36,7 +36,19 @@ python vision.py docs/a40-input.mp4 --confidence 0.66 --gap 18 --horizon 0.8 --o
 python -m unittest -v
 ```
 
-Open `results/a40/index.html` in your browser. Keep the report, CSV and videos together so the download links work. Running `python vision.py` without a video still runs the separate synthetic smoke test.
+### Download clips and CSVs
+
+Open `results/a40/index.html` directly in Chrome. Select a pair and click **Download event clip** to save its MP4. **Export CSV** saves all events, regardless of the selected pair or sort order.
+
+Keep the entire output folder together. Each `event-*.mp4.js` file contains an encoded copy of one clip for offline downloads. Opening the report from disk loads that copy only when you request the clip. The CSV is embedded in the HTML. Regenerate older reports with the command above to enable this behavior.
+
+If you prefer localhost, run the following command from the repository root and open [the dashboard](http://127.0.0.1:8000/). In this mode the browser downloads the original MP4 and CSV files directly. Press Ctrl+C to stop the server.
+
+```sh
+python -m http.server 8000 --bind 127.0.0.1 --directory results/a40
+```
+
+Running `python vision.py` without a video still runs the separate synthetic smoke test.
 
 ## Analyse your own footage
 

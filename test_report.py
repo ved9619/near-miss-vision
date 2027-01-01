@@ -1,3 +1,4 @@
+import base64
 import csv
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -32,7 +33,13 @@ class ReviewTests(unittest.TestCase):
         clip = cv.VideoCapture(str(self.root/'event-001.mp4'))
         self.assertTrue(clip.read()[0])
         clip.release()
-        self.assertIn('DEEPSTREAM', (self.root/'index.html').read_text())
+        html = (self.root/'index.html').read_text()
+        self.assertIn('DEEPSTREAM', html)
+        csv_data = base64.b64encode((self.root/'events.csv').read_bytes()).decode()
+        self.assertIn(csv_data, html)
+        payload = (self.root/'event-001.mp4.js').read_text()
+        encoded = base64.b64encode((self.root/'event-001.mp4').read_bytes()).decode()
+        self.assertEqual(payload, f'saveClip("event-001.mp4","{encoded}");')
         self.assertIsNotNone(cv.imread(str(self.root/'heatmap.jpg')))
 
     def test_no_alerts(self):

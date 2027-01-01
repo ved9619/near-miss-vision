@@ -44,6 +44,10 @@ def report(out, events, background, duration, source):
                     clip.write(frame)
             finally:
                 clip.release()
+            # Local pages cannot reliably fetch sibling MP4s. Load just the
+            # requested clip as a classic script when running under file://.
+            payload = base64.b64encode((out/e['clip']).read_bytes()).decode('ascii')
+            (out/(e['clip'] + '.js')).write_text(f'saveClip("{e["clip"]}","{payload}");')
             cap.set(cv.CAP_PROP_POS_FRAMES, e['peak_frame'])
             ok, frame = cap.read()
             if not ok:
@@ -67,15 +71,43 @@ b{color:#ffb37d;float:right}main{display:grid;grid-template-columns:2.4fr 1fr;ga
 img{width:100%;border-radius:12px}p{color:#abbecb;line-height:1.6}aside{max-height:65vh;overflow:auto}
 @media(max-width:760px){main{grid-template-columns:1fr}}
 </style>
-<header><small>NEAR-MISS VISION &nbsp; / &nbsp; SOURCE</small><a href="events.csv" download>Export CSV ↓</a></header>
+<header><small>NEAR-MISS VISION &nbsp; / &nbsp; SOURCE</small><a id="csv" href="events.csv" download="events.csv">Export CSV ↓</a></header>
 <h1>Interaction review</h1><nav><span id="stats"></span><select aria-label="Sort events" id="sort"><option>Highest priority</option><option>Earliest first</option></select></nav>
-<main><section><img id="shot" alt="Selected interaction"><p id="detail"></p><a id="clip" hidden download>Download event clip ↓</a></section><aside id="list"></aside></main>
+<main><section><img id="shot" alt="Selected interaction"><p id="detail"></p><a id="clip" hidden download>Download event clip ↓</a><p role="status" id="notice"></p></section><aside id="list"></aside></main>
 <small>PREDICTED CLOSEST APPROACH</small><p>Brighter areas show more projected encounters. Each event contributes once.</p>
 <img alt="Relative encounter density" src="data:image/jpeg;base64,MAP">
 <p>Priority ranks candidates by urgency and projected separation. It is not a collision probability. Verify each interaction in <a href="review.mp4">review.mp4</a></p>
 <script>
 const events=DATA, el=id=>document.getElementById(id);
 el('stats').textContent=events.length+' candidates  ·  DURATION s recorded';
+function blobUrl(encoded,type){
+ const bytes=Uint8Array.from(atob(encoded),char=>char.charCodeAt(0));
+ return URL.createObjectURL(new Blob([bytes],{type}));
+}
+function saveClip(name,encoded){
+ const link=document.createElement('a');
+ link.href=blobUrl(encoded,'video/mp4');
+ link.download=name;
+ document.body.append(link);
+ link.click();
+ link.remove();
+ setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+}
+if(location.protocol==='file:'){
+ el('csv').href=blobUrl('CSV_PAYLOAD','text/csv');
+ el('clip').onclick=event=>{
+  event.preventDefault();
+  const script=document.createElement('script');
+  const name=el('clip').download;
+  script.src=name+'.js';
+  script.onload=()=>script.remove();
+  script.onerror=()=>{
+   el('notice').textContent='Offline download unavailable. Open '+name+' in the report folder.';
+   script.remove();
+  };
+  document.body.append(script);
+ };
+}
 function render(){
  el('list').replaceChildren();
  events.sort((a,b)=>el('sort').selectedIndex?a.start_s-b.start_s:b.priority-a.priority);
@@ -85,6 +117,8 @@ function render(){
   btn.onclick=()=>{
    for(const item of el('list').children)item.setAttribute('aria-pressed',item===btn);
    el('clip').hidden=false;
+   el('notice').textContent='';
+   el('clip').download=e.clip;
    el('clip').href=e.clip;
    el('shot').src='data:image/jpeg;base64,'+e.image;
    el('detail').textContent='Peak at '+e.peak_s.toFixed(2)+' s   ·   Initial lead '+e.initial_lead_s.toFixed(2)+' s   ·   Minimum projected gap '+e.min_predicted_gap_px.toFixed(1)+' px';
@@ -97,4 +131,5 @@ function render(){
 el('sort').onchange=render;render();
 </script></html>"""
     (out/'index.html').write_text(page.replace('SOURCE',source).replace('DURATION',f'{duration:.1f}')
+                                .replace('CSV_PAYLOAD',base64.b64encode((out/'events.csv').read_bytes()).decode())
                                 .replace('MAP',jpeg(overlay)).replace('DATA',data))
