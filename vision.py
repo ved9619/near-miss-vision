@@ -6,21 +6,35 @@ from pathlib import Path
 import cv2 as cv
 import numpy as np
 
-LABELS = {2:'bicycle', 6:'bus', 7:'car', 14:'motorcycle', 15:'person'}
+LABELS = {1: 'person', 2: 'bicycle', 3: 'car', 4: 'motorcycle', 6: 'bus', 8: 'truck'}
+MODEL = Path(__file__).parent / 'models/ssd_mobilenet_v2_320x320_coco17_tpu-8/saved_model'
 MINT, GOLD, RED = (170,222,60), (60,188,252), (85,85,255)
 
 
-def detector():
-    root = Path(__file__).parent / 'models'
-    net = cv.dnn.readNetFromCaffe(str(root/'deploy.prototxt'),
-                                  str(root/'mobilenet_iter_73000.caffemodel'))
+def decode(boxes, classes, scores, height, width, threshold):
+    for (top, left, bottom, right), cls, score in zip(boxes, classes, scores):
+        if cls in LABELS and score >= threshold:
+            box = np.clip([left, top, right, bottom], 0, 1)
+            pixels = (box * [width, height, width, height]).astype(int)
+            pixels = np.minimum(pixels, [width-1, height-1]*2)
+            if pixels[0] < pixels[2] and pixels[1] < pixels[3]:
+                yield LABELS[cls], pixels
+
+
+def detector(threshold=.45):
+    if not (MODEL / 'saved_model.pb').exists():
+        raise SystemExit('Missing TensorFlow model. Run sh download.sh first.')
+    import tensorflow as tf
+
+    model = tf.saved_model.load(str(MODEL))
 
     def detect(frame):
-        h, w = frame.shape[:2]
-        net.setInput(cv.dnn.blobFromImage(frame, 1/127.5, (300,300), (127.5,)*3))
-        for _, cls, score, *box in net.forward().reshape(-1,7):
-            if cls in LABELS and score >= .45:
-                yield LABELS[cls], (np.clip(box,0,1)*[w,h,w,h]).astype(int)
+        rgb = cv.cvtColor(frame, cv.COLOR_BGR2RGB)
+        result = model.signatures['serving_default'](tf.convert_to_tensor(rgb[None]))
+        count = int(result['num_detections'][0])
+        arrays = [result['detection_' + key][0, :count].numpy()
+                  for key in ('boxes', 'classes', 'scores')]
+        return decode(*arrays, *frame.shape[:2], threshold)
     return detect
 
 
@@ -177,7 +191,10 @@ if __name__ == '__main__':
     parser.add_argument('--gap',type=float,default=45)
     parser.add_argument('--horizon',type=float,default=2)
     parser.add_argument('--out',type=Path,default=Path('results'))
+    parser.add_argument('--confidence', type=float, default=.45)
     args = parser.parse_args()
+    if not 0 <= args.confidence <= 1:
+        parser.error('Confidence must be between 0 and 1')
     if args.gap <= 0 or args.horizon <= 0:
         parser.error('Use positive thresholds')
     if args.video:
@@ -189,7 +206,7 @@ if __name__ == '__main__':
             if not cap.isOpened() or fps <= 0:
                 parser.error('Cannot read input video or frame rate')
             frames = (frame for ok,frame in iter(cap.read,(False,None)))
-            analyze(frames,fps,detector(),args.out,args.horizon,args.gap,False)
+            analyze(frames,fps,detector(args.confidence),args.out,args.horizon,args.gap,False)
         finally:
             cap.release()
     else:

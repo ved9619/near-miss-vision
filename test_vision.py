@@ -28,3 +28,16 @@ class MotionTests(unittest.TestCase):
         lead, gap = self.check_pair(person.p-car.p, person.v-car.v)
         self.assertAlmostEqual(lead, 1.086, delta=.03)
         self.assertAlmostEqual(gap, 26.83, delta=1)
+
+
+class TensorFlowOutputTests(unittest.TestCase):
+    def test_coco_labels_and_coordinates(self):
+        from vision import decode
+        boxes = [[.25, .1, .75, 1.1]] * 4
+        hits = list(decode(boxes, [8., 3., 17., 1.], [.9, .2, .9, .6], 100, 200, .45))
+        self.assertEqual([name for name, _ in hits], ['truck', 'person'])
+        np.testing.assert_array_equal(hits[0][1], [20, 25, 199, 75])
+
+    def test_empty_box(self):
+        from vision import decode
+        self.assertEqual(list(decode([[0, 0, 0, 1]], [3], [.9], 100, 200, .45)), [])
