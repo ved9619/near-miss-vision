@@ -1,5 +1,9 @@
 # Near-Miss Vision
 
+[![Open NVIDIA benchmark in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ved9619/near-miss-vision/blob/main/notebooks/NVIDIA.ipynb)
+
+Choose a GPU runtime in Google Colab and run all cells to compare YOLOX on CPU and NVIDIA TensorRT. The [notebook](notebooks/NVIDIA.ipynb) checks GPU execution, exports both reports and downloads a ZIP with the metrics and annotated video. GPU availability varies. DeepStream and NvDCF are checked separately only if the SDK is installed.
+
 **Review traffic encounters from a fixed camera.** TensorFlow or YOLOX detects road users, a tracker estimates their motion, and the offline dashboard ranks short clips for closer inspection.
 
 [**Download the 18-second A40 walkthrough ↗**](https://raw.githubusercontent.com/ved9619/near-miss-vision/main/docs/demo.mp4) · [Source clip](docs/a40-input.mp4) · [Reproduce the demo](#reproduce-the-demo) · [NVIDIA setup](#optional-nvidia-workflow)
