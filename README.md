@@ -1,51 +1,48 @@
 # Near-Miss Vision
 
-**Find the few seconds of traffic footage worth reviewing.** Near-Miss Vision tracks road users in fixed-camera video, projects where pairs will pass closest, and saves ranked clips for human review.
+**Review traffic encounters from a fixed camera.** TensorFlow detects road users, a tracker estimates their motion, and the offline dashboard ranks short clips for closer inspection.
 
-[**Watch the 12-second demo ↗**](https://raw.githubusercontent.com/ved9619/near-miss-vision/main/docs/demo.mp4) · [Run the demo](#run-the-demo) · [Analyse your own footage](#analyse-your-own-footage) · [NVIDIA setup](#optional-nvidia-workflow)
+[**Watch the 18-second A40 walkthrough ↗**](https://raw.githubusercontent.com/ved9619/near-miss-vision/main/docs/demo.mp4) · [Source clip](docs/a40-input.mp4) · [Reproduce the demo](#reproduce-the-demo) · [NVIDIA setup](#optional-nvidia-workflow)
 
-[![Animated synthetic crossing with tracking arrows and projected closest positions](docs/crossing.gif)](https://raw.githubusercontent.com/ved9619/near-miss-vision/main/docs/demo.mp4)
+[![Vehicles on Germany’s A40 motorway with tracking boxes and velocity arrows](docs/motorway.gif)](https://raw.githubusercontent.com/ved9619/near-miss-vision/main/docs/demo.mp4)
 
-At **1.12 seconds**, the car and pedestrian turn red. Their arrows show the current direction of travel. The two red circles mark where each would be at closest approach if both kept moving at the same velocity.
+The first 10 seconds show the annotated recording. At 0:10 the video switches to the event dashboard, then at 0:15 to the heatmap.
 
-| Initial lead time | Minimum projected gap | Peak review priority |
-| :---: | :---: | :---: |
-| **1.96 s** | **25.9 px** | **65 / 100** |
-
-These values come from one synthetic crossing. Color segmentation supplies the demo detections so you can try tracking and forecasting without downloading a model. The figures describe this encounter only.
+> **Footage credit** — [Motorway A40 – on bridge above the traffic](https://commons.wikimedia.org/wiki/File:Motorway_A40_-_on_bridge_above_the_traffic.webm) by Kathinka Engels / Sounds of Changes, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The first 10 seconds were cropped to 960 × 540, muted and encoded at 15 fps. The walkthrough, GIF and screenshots add tracking overlays and report views.
 
 ## Review an encounter
 
-The offline dashboard groups repeated warnings for the same pair. Select an event to see its peak frame, download the clip with up to a second of context on either side, or export the full event list.
+The demo run flagged **three vehicle pairs in 10 seconds**. The highest-ranked pair, cars 39 and 41, first triggered at **7.67 s** and peaked at **8.00 s** with a review priority of **73/100**.
 
-![Offline dashboard showing car 1 and person 2 flagged from 1.12 to 3.08 seconds](docs/dashboard.png)
+Look at the lanes on the right. As the cars travel away from the camera, perspective compresses the distance between them in the image. The projected gap of 1.1 pixels cannot establish their physical separation. These are candidates for review, not confirmed near-misses.
+
+![Offline dashboard with ranked A40 encounters and the selected frame](docs/dashboard.png)
 
 | Motion overlay | Encounter heatmap |
 | --- | --- |
-| ![Car and pedestrian approaching the crosswalk](docs/preview.jpg) | ![Bright spot at the lower edge of the crosswalk](docs/density.png) |
-| The line connects the pair under review. Each arrow represents 0.35 seconds of projected motion. | Each encounter contributes one projected midpoint at peak priority. Here the only event falls near the lower edge of the crossing. |
+| ![Vehicle tracking on the A40](docs/preview.jpg) | ![Projected encounter locations over the first frame of the A40 recording](docs/density.png) |
+| Each arrow represents 0.35 seconds of projected motion. Red marks pairs selected for review. | Each encounter contributes one projected midpoint at peak priority. Brighter areas show where flags cluster in the image. |
 
-## Run the demo
+## Reproduce the demo
 
-Use Python 3.12 from the repository root. The synthetic example only needs NumPy and OpenCV.
+Use Python 3.12 from the repository root. The cropped [input video](docs/a40-input.mp4) is included. The download script verifies the pretrained [SSD MobileNet V2 model](https://github.com/tensorflow/models/blob/master/research/object_detection/g3doc/tf2_detection_zoo.md) by SHA-256.
 
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install numpy==2.2.6 opencv-python==4.12.0.88
-python vision.py --out results/demo
+python -m pip install -r requirements.txt
+sh download.sh
+python vision.py docs/a40-input.mp4 --confidence 0.66 --gap 18 --horizon 0.8 --out results/a40
 python -m unittest -v
 ```
 
-Open `results/demo/index.html` in your browser. Keep the report, CSV and videos together so the download links work. Use a new folder for each recording to avoid mixing old clips with new results.
+Open `results/a40/index.html` in your browser. Keep the report, CSV and videos together so the download links work. Running `python vision.py` without a video still runs the separate synthetic smoke test.
 
 ## Analyse your own footage
 
-With the virtual environment active, install TensorFlow and fetch the pretrained [SSD MobileNet V2 320×320 model](https://github.com/tensorflow/models/blob/master/research/object_detection/g3doc/tf2_detection_zoo.md). The download script verifies the model archive's SHA-256 checksum.
+Use a fresh output folder for each recording. The defaults below are starting points. Tune them for the camera angle, resolution and density of traffic.
 
 ```sh
-python -m pip install -r requirements.txt
-sh download.sh
 python vision.py traffic.mp4 --confidence 0.45 --gap 45 --horizon 2 --out results/traffic
 ```
 
