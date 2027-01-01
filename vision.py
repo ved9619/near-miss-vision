@@ -3,6 +3,9 @@ import csv
 from itertools import combinations
 from pathlib import Path
 
+from report import report
+from nvidia import NvidiaTracks
+
 import cv2 as cv
 import numpy as np
 
@@ -125,7 +128,7 @@ def caption(im, s, xy, color=(245,245,245)):
     cv.putText(im,s,xy,cv.FONT_HERSHEY_SIMPLEX,.57,color,1,cv.LINE_AA)
 
 
-def analyze(frames, fps, detect, out, horizon, gap, demo):
+def analyze(frames, fps, detect, out, horizon, gap, demo, external=None):
     tracker = Tracker()
     events, recent = [], {}
     writer = None
@@ -133,12 +136,13 @@ def analyze(frames, fps, detect, out, horizon, gap, demo):
     try:
         for n,im in enumerate(frames):
             if writer is None:
+                background = im.copy()
                 writer = cv.VideoWriter(str(out/'review.mp4'),cv.VideoWriter_fourcc(*'mp4v'),
                                         fps, im.shape[1::-1])
                 if not writer.isOpened():
                     raise RuntimeError('Cannot encode MP4')
             t = n/fps
-            tracks = tracker.step(t,detect(im))
+            tracks = external.step(t,n,Track) if external else tracker.step(t,detect(im))
             alerts = set()
             for (i,a),(j,b) in combinations(sorted(tracks.items()),2):
                 if not (a.ready and b.ready):
@@ -155,9 +159,14 @@ def analyze(frames, fps, detect, out, horizon, gap, demo):
                 if event is None or t-event['end_s'] > .5:
                     event = dict(start_s=t,end_s=t,first=f'{a.label} {i}',
                                  second=f'{b.label} {j}',initial_lead_s=seconds,
-                                 min_predicted_gap_px=distance)
+                                 min_predicted_gap_px=distance,priority=-1)
                     recent[i,j] = event
                     events.append(event)
+                priority = round(100*(1 - .6*distance/gap - .4*seconds/horizon))
+                if priority > event['priority']:
+                    x, y = point((a.p+b.p+seconds*(a.v+b.v))/2)
+                    event.update(priority=priority, peak_frame=n, peak_s=t,
+                                 x_px=int(x), y_px=int(y))
                 event['end_s'] = t
                 event['min_predicted_gap_px'] = min(event['min_predicted_gap_px'],distance)
             for i,a in tracks.items():
@@ -178,10 +187,12 @@ def analyze(frames, fps, detect, out, horizon, gap, demo):
         if writer is not None:
             writer.release()
     with (out/'events.csv').open('w',newline='') as f:
-        rows = csv.DictWriter(f, 'start_s end_s first second initial_lead_s min_predicted_gap_px'.split())
+        rows = csv.DictWriter(f, 'start_s end_s first second initial_lead_s min_predicted_gap_px priority peak_frame peak_s x_px y_px'.split())
         rows.writeheader()
         for event in events:
             rows.writerow({k:round(v,3) if not isinstance(v,str) else v for k,v in event.items()})
+    source = 'SYNTHETIC' if demo else ('DEEPSTREAM' if external else 'TENSORFLOW')
+    report(out, events, background, (n+1)/fps, source)
     print(f'{len(events)} candidate(s) in {out}')
 
 
@@ -192,13 +203,19 @@ if __name__ == '__main__':
     parser.add_argument('--horizon',type=float,default=2)
     parser.add_argument('--out',type=Path,default=Path('results'))
     parser.add_argument('--confidence', type=float, default=.45)
+    parser.add_argument('--tracks', type=Path, help='DeepStream KITTI tracking directory')
     args = parser.parse_args()
+    if args.tracks and not args.video:
+        parser.error('--tracks requires the original video')
     if not 0 <= args.confidence <= 1:
         parser.error('Confidence must be between 0 and 1')
     if args.gap <= 0 or args.horizon <= 0:
         parser.error('Use positive thresholds')
     if args.video:
-        if Path(args.video).resolve() == (args.out/'review.mp4').resolve():
+        source = Path(args.video).resolve()
+        if source.parent == args.out.resolve() and (
+            source.name.lower() == 'review.mp4' or source.match('event-*.mp4')
+        ):
             parser.error('Choose a different output folder to preserve the input')
         cap = cv.VideoCapture(args.video)
         try:
@@ -206,7 +223,9 @@ if __name__ == '__main__':
             if not cap.isOpened() or fps <= 0:
                 parser.error('Cannot read input video or frame rate')
             frames = (frame for ok,frame in iter(cap.read,(False,None)))
-            analyze(frames,fps,detector(args.confidence),args.out,args.horizon,args.gap,False)
+            external = NvidiaTracks(args.tracks) if args.tracks else None
+            detect = None if external else detector(args.confidence)
+            analyze(frames,fps,detect,args.out,args.horizon,args.gap,False,external)
         finally:
             cap.release()
     else:
