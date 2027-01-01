@@ -1,0 +1,196 @@
+import argparse
+import csv
+from itertools import combinations
+from pathlib import Path
+
+import cv2 as cv
+import numpy as np
+
+LABELS = {2:'bicycle', 6:'bus', 7:'car', 14:'motorcycle', 15:'person'}
+MINT, GOLD, RED = (170,222,60), (60,188,252), (85,85,255)
+
+
+def detector():
+    root = Path(__file__).parent / 'models'
+    net = cv.dnn.readNetFromCaffe(str(root/'deploy.prototxt'),
+                                  str(root/'mobilenet_iter_73000.caffemodel'))
+
+    def detect(frame):
+        h, w = frame.shape[:2]
+        net.setInput(cv.dnn.blobFromImage(frame, 1/127.5, (300,300), (127.5,)*3))
+        for _, cls, score, *box in net.forward().reshape(-1,7):
+            if cls in LABELS and score >= .45:
+                yield LABELS[cls], (np.clip(box,0,1)*[w,h,w,h]).astype(int)
+    return detect
+
+
+def scene(t):
+    im = np.full((540,960,3), (46,38,31), np.uint8)
+    im[195:395] = (74,63,55)
+    for x in range(0,960,80):
+        cv.rectangle(im,(x,290),(x+40,293),(136,126,116),-1)
+    for y in range(203,390,25):
+        cv.rectangle(im,(445,y),(515,y+12),(112,102,94),-1)
+    x, y = round(60+140*t), round(105+70*t)
+    cv.rectangle(im,(x-30,311),(x+30,345),MINT,-1)
+    cv.rectangle(im,(x-13,314),(x+15,342),(51,44,36),-1)
+    cv.circle(im,(480,y-9),9,GOLD,-1)
+    return im
+
+
+def colors(im):
+    for label, color in [('car',MINT),('person',GOLD)]:
+        x,y,w,h = cv.boundingRect(cv.inRange(im,color,color))
+        if w:
+            yield label, np.array([x,y,x+w-1,y+h-1])
+
+
+class Track:
+    def __init__(self, label):
+        self.label = label
+        self.history = []
+        self.v = np.zeros(2)
+
+    def update(self, t, box):
+        self.box = box
+        self.p = np.array([(box[0]+box[2])/2, box[3]])
+        self.history.append((t,self.p))
+        self.history = [(s,p) for s,p in self.history if t-s <= .6]
+        self.last = t
+        self.ready = len(self.history)>=3 and t-self.history[0][0]>=.2
+        if self.ready:
+            times, points = zip(*self.history)
+            dt = np.array(times)-np.mean(times)
+            self.v = dt @ np.array(points) / (dt @ dt)
+
+
+class Tracker:
+    def __init__(self):
+        self.tracks = {}
+        self.next_id = 1
+
+    def step(self, t, detections):
+        self.tracks = {i:a for i,a in self.tracks.items() if t-a.last <= .5}
+        pending = dict(enumerate(detections))
+        costs = []
+        for i,a in self.tracks.items():
+            prediction = a.p + a.v*(t-a.last)
+            for j,(label,(x,y,r,b)) in pending.items():
+                distance = np.linalg.norm(prediction-[(x+r)/2,b])
+                if label == a.label and distance < max(30,r-x,b-y):
+                    costs.append((distance,i,j))
+        visible = {}
+        for _,i,j in sorted(costs):
+            if i not in visible and j in pending:
+                self.tracks[i].update(t,pending.pop(j)[1])
+                visible[i] = self.tracks[i]
+        for label,box in pending.values():
+            a = Track(label)
+            a.update(t,box)
+            visible[self.next_id] = self.tracks[self.next_id] = a
+            self.next_id += 1
+        return visible
+
+
+def forecast(offset, velocity, horizon, gap):
+    speed2 = velocity @ velocity
+    if speed2 < 25:
+        return
+    seconds = -(offset @ velocity)/speed2
+    if 0 < seconds <= horizon:
+        distance = np.linalg.norm(offset + seconds*velocity)
+        if distance <= gap:
+            return seconds, distance
+
+
+def point(p):
+    return tuple(np.rint(p).astype(int))
+
+
+def caption(im, s, xy, color=(245,245,245)):
+    cv.putText(im,s,xy,cv.FONT_HERSHEY_SIMPLEX,.57,color,1,cv.LINE_AA)
+
+
+def analyze(frames, fps, detect, out, horizon, gap, demo):
+    tracker = Tracker()
+    events, recent = [], {}
+    writer = None
+    out.mkdir(parents=True,exist_ok=True)
+    try:
+        for n,im in enumerate(frames):
+            if writer is None:
+                writer = cv.VideoWriter(str(out/'review.mp4'),cv.VideoWriter_fourcc(*'mp4v'),
+                                        fps, im.shape[1::-1])
+                if not writer.isOpened():
+                    raise RuntimeError('Cannot encode MP4')
+            t = n/fps
+            tracks = tracker.step(t,detect(im))
+            alerts = set()
+            for (i,a),(j,b) in combinations(sorted(tracks.items()),2):
+                if not (a.ready and b.ready):
+                    continue
+                hit = forecast(b.p-a.p,b.v-a.v,horizon,gap)
+                if hit is None:
+                    continue
+                seconds, distance = hit
+                alerts.update([i,j])
+                cv.line(im,point(a.p),point(b.p),RED,2)
+                for obj in [a,b]:
+                    cv.circle(im,point(obj.p+seconds*obj.v),7,RED,2)
+                event = recent.get((i,j))
+                if event is None or t-event['end_s'] > .5:
+                    event = dict(start_s=t,end_s=t,first=f'{a.label} {i}',
+                                 second=f'{b.label} {j}',initial_lead_s=seconds,
+                                 min_predicted_gap_px=distance)
+                    recent[i,j] = event
+                    events.append(event)
+                event['end_s'] = t
+                event['min_predicted_gap_px'] = min(event['min_predicted_gap_px'],distance)
+            for i,a in tracks.items():
+                c = RED if i in alerts else MINT
+                x,y,r,b = a.box
+                cv.rectangle(im,(x,y),(r,b),c,2)
+                caption(im,f'{a.label} {i}   {np.linalg.norm(a.v):.0f} px/s',(x,max(20,y-9)),c)
+                cv.polylines(im,[np.int32([p for _,p in a.history])],False,c,2)
+                cv.arrowedLine(im,point(a.p),point(a.p+.35*a.v),c,2,tipLength=.25)
+            cv.rectangle(im,(0,0),(im.shape[1],48),(30,24,19),-1)
+            caption(im,'NEAR-MISS VISION'+('   /   SYNTHETIC' if demo else ''),(16,31))
+            caption(im,f'{t:05.2f}s   '+('REVIEW' if alerts else 'TRACKING'),
+                    (im.shape[1]-200,31),RED if alerts else MINT)
+            writer.write(im)
+        if writer is None:
+            raise ValueError('No readable video frames')
+    finally:
+        if writer is not None:
+            writer.release()
+    with (out/'events.csv').open('w',newline='') as f:
+        rows = csv.DictWriter(f, 'start_s end_s first second initial_lead_s min_predicted_gap_px'.split())
+        rows.writeheader()
+        for event in events:
+            rows.writerow({k:round(v,3) if not isinstance(v,str) else v for k,v in event.items()})
+    print(f'{len(events)} candidate(s) in {out}')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('video',nargs='?',help='Omit for synthetic demo')
+    parser.add_argument('--gap',type=float,default=45)
+    parser.add_argument('--horizon',type=float,default=2)
+    parser.add_argument('--out',type=Path,default=Path('results'))
+    args = parser.parse_args()
+    if args.gap <= 0 or args.horizon <= 0:
+        parser.error('Use positive thresholds')
+    if args.video:
+        if Path(args.video).resolve() == (args.out/'review.mp4').resolve():
+            parser.error('Choose a different output folder to preserve the input')
+        cap = cv.VideoCapture(args.video)
+        try:
+            fps = cap.get(cv.CAP_PROP_FPS)
+            if not cap.isOpened() or fps <= 0:
+                parser.error('Cannot read input video or frame rate')
+            frames = (frame for ok,frame in iter(cap.read,(False,None)))
+            analyze(frames,fps,detector(),args.out,args.horizon,args.gap,False)
+        finally:
+            cap.release()
+    else:
+        analyze((scene(n/25) for n in range(150)),25,colors,args.out,args.horizon,args.gap,True)
