@@ -1,41 +1,71 @@
 # Near-Miss Vision
 
-Use TensorFlow, OpenCV and NumPy to review potentially close passes in recorded, fixed-camera traffic video.
+**Find the few seconds of traffic footage worth reviewing.** Near-Miss Vision tracks road users in fixed-camera video, projects where pairs will pass closest, and saves ranked clips for human review.
 
-![Synthetic crossing](docs/preview.jpg)
+[**Watch the 12-second demo ↗**](https://raw.githubusercontent.com/ved9619/near-miss-vision/main/docs/demo.mp4) · [Run the demo](#run-the-demo) · [Analyse your own footage](#analyse-your-own-footage) · [NVIDIA setup](#optional-nvidia-workflow)
 
-## Run locally
+[![Animated synthetic crossing with tracking arrows and projected closest positions](docs/crossing.gif)](https://raw.githubusercontent.com/ved9619/near-miss-vision/main/docs/demo.mp4)
 
-From the repository root with Python 3.12, run
+At **1.12 seconds**, the car and pedestrian turn red. Their arrows show the current direction of travel. The two red circles mark where each would be at closest approach if both kept moving at the same velocity.
+
+| Initial lead time | Minimum projected gap | Peak review priority |
+| :---: | :---: | :---: |
+| **1.96 s** | **25.9 px** | **65 / 100** |
+
+These values come from one synthetic crossing. Color segmentation supplies the demo detections so you can try tracking and forecasting without downloading a model. The figures describe this encounter only.
+
+## Review an encounter
+
+The offline dashboard groups repeated warnings for the same pair. Select an event to see its peak frame, download the clip with up to a second of context on either side, or export the full event list.
+
+![Offline dashboard showing car 1 and person 2 flagged from 1.12 to 3.08 seconds](docs/dashboard.png)
+
+| Motion overlay | Encounter heatmap |
+| --- | --- |
+| ![Car and pedestrian approaching the crosswalk](docs/preview.jpg) | ![Bright spot at the lower edge of the crosswalk](docs/density.png) |
+| The line connects the pair under review. Each arrow represents 0.35 seconds of projected motion. | Each encounter contributes one projected midpoint at peak priority. Here the only event falls near the lower edge of the crossing. |
+
+## Run the demo
+
+Use Python 3.12 from the repository root. The synthetic example only needs NumPy and OpenCV.
 
 ```sh
 python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-sh download.sh
+source .venv/bin/activate
+python -m pip install numpy==2.2.6 opencv-python==4.12.0.88
+python vision.py --out results/demo
+python -m unittest -v
 ```
 
-The download script fetches the COCO-trained [SSD MobileNet V2 320×320](https://github.com/tensorflow/models/blob/master/research/object_detection/g3doc/tf2_detection_zoo.md) and verifies its SHA-256 checksum. TensorFlow runs the SavedModel locally on RGB frames. OpenCV handles video input, overlays and export. The demo uses color segmentation instead.
+Open `results/demo/index.html` in your browser. Keep the report, CSV and videos together so the download links work. Use a new folder for each recording to avoid mixing old clips with new results.
+
+## Analyse your own footage
+
+With the virtual environment active, install TensorFlow and fetch the pretrained [SSD MobileNet V2 320×320 model](https://github.com/tensorflow/models/blob/master/research/object_detection/g3doc/tf2_detection_zoo.md). The download script verifies the model archive's SHA-256 checksum.
 
 ```sh
-.venv/bin/python vision.py
-.venv/bin/python vision.py traffic.mp4 --confidence 0.45 --gap 45 --horizon 2 --out results/traffic
-.venv/bin/python -m unittest -v
+python -m pip install -r requirements.txt
+sh download.sh
+python vision.py traffic.mp4 --confidence 0.45 --gap 45 --horizon 2 --out results/traffic
 ```
 
-## Review the results
+| Setting | Default | Meaning |
+| --- | ---: | --- |
+| `--confidence` | 0.45 | Minimum TensorFlow detection score |
+| `--gap` | 45 px | Largest predicted separation that triggers review |
+| `--horizon` | 2 s | How far ahead to project motion |
 
-Open `index.html` in the output folder. Select a pair to inspect its peak frame, download its clip with up to one second of context on either side, or sort the list chronologically. Use a fresh output folder for each run to avoid retaining older clips. Keep the HTML, CSV and MP4 files together.
+## Read the output
 
-| Output | What to inspect |
-|---|---|
-| `events.csv` | One row per encounter with track IDs, times and projected separation |
-| `event-001.mp4` and subsequent clips | Encounters ranked by peak priority |
-| `heatmap.jpg` | Relative density of projected encounter midpoints over the first frame |
-| `review.mp4` | Complete annotated recording |
+| File | Contents |
+| --- | --- |
+| `index.html` | Sortable event list with peak frames and clip downloads |
+| `review.mp4` | Full recording with track IDs, speeds and forecasts |
+| `event-001.mp4` and subsequent clips | Encounters ordered by peak priority |
+| `events.csv` | Track pairs, timestamps, projected gaps, peak scores and locations |
+| `heatmap.jpg` | Relative encounter density over the first frame |
 
-Priority is a heuristic from 0 to 100. Each frame gets 60% weight for proximity relative to the gap threshold and 40% for urgency relative to the forecast horizon. The report keeps the highest score per encounter. Scores depend on the thresholds and camera perspective. They do not estimate collision probability.
-
- The silent video shows tracks, velocity arrows and red circles at predicted closest approach. CSV times are seconds from the beginning of the clip. Each row groups warnings for a pair separated by at most half a second. Initial lead is the time to closest approach at the first warning. Minimum predicted gap is the smallest forecast during that event.
+**How ranking works.** Proximity contributes 60% of the score and urgency contributes 40%. Both are measured relative to the chosen thresholds. The report keeps the highest score per encounter and merges warnings for the same pair up to 0.5 seconds apart. A score of 65 is a review priority, not a 65% chance of collision.
 
 ## Optional NVIDIA workflow
 
